@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Anonīma skaitļu minēšanas spēle">
+  <meta name="theme-color" content="#101b33">
+  <title>Uzmini skaitli</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f3f6fb;
+      --surface: #fff;
+      --ink: #17233b;
+      --muted: #718096;
+      --line: #e4eaf2;
+      --blue: #4169e1;
+      --blue-dark: #294bb2;
+      --green: #15966a;
+      --amber: #d78a1e;
+      --red: #d94b55;
+      --shadow: 0 16px 42px rgba(27, 45, 78, .08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(65,105,225,.09), transparent 34rem),
+        var(--page);
+      color: var(--ink);
+      font: 16px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    button, input, select { font: inherit; }
+    .shell { width: min(940px, calc(100% - 32px)); margin: 0 auto; padding: 38px 0 28px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:26px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .brand-mark {
+      display:grid; place-items:center; width:42px; height:42px; border-radius:14px;
+      color:#fff; font-weight:850; font-size:21px;
+      background:linear-gradient(145deg, #6688f0, #3457c5);
+      box-shadow:0 8px 18px rgba(65,105,225,.25);
+    }
+    .brand-name { font-weight:800; letter-spacing:-.03em; font-size:1.08rem; }
+    .privacy { color:var(--muted); font-size:.84rem; display:flex; align-items:center; gap:7px; }
+    .privacy:before { content:""; width:7px; height:7px; background:var(--green); border-radius:50%; }
+    .intro { margin:0 0 22px; }
+    .eyebrow { color:var(--blue); text-transform:uppercase; font-weight:800; font-size:1.08rem; letter-spacing:.13em; }
+    h1 { margin:5px 0 7px; font-size:clamp(2rem, 5vw, 3rem); line-height:1.1; letter-spacing:-.055em; }
+    .intro p { color:var(--muted); margin:0; max-width:620px; }
+    .panel {
+      background:var(--surface); border:1px solid rgba(220,228,240,.9);
+      border-radius:22px; padding:clamp(20px, 4vw, 32px); box-shadow:var(--shadow);
+    }
+    .question-top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .category {
+      display:inline-flex; align-items:center; padding:6px 11px; border-radius:999px;
+      background:#edf2ff; color:var(--blue-dark); font-size:.78rem; font-weight:750;
+    }
+    .question-index { color:var(--muted); font-size:.8rem; }
+    h2 { font-size:clamp(1.35rem, 3vw, 1.8rem); line-height:1.28; letter-spacing:-.035em; margin:17px 0 8px; }
+    .description { color:var(--muted); margin:0; }
+    .source-line { color:var(--muted); font-size:.8rem; margin-top:9px; }
+    .source-line a { color:var(--blue-dark); text-decoration:none; }
+    .source-line a:hover { text-decoration:underline; }
+    .field-label { display:block; font-size:.88rem; font-weight:750; margin:24px 0 8px; }
+    .select-wrap { margin-top:21px; }
+    select, input {
+      width:100%; min-height:52px; border:1px solid var(--line); border-radius:13px;
+      background:#fbfcfe; color:var(--ink); padding:12px 14px; outline:none;
+      transition:border-color .15s, box-shadow .15s;
+    }
+    select:focus, input:focus { border-color:var(--blue); box-shadow:0 0 0 4px rgba(65,105,225,.12); }
+    .answer-row { display:flex; align-items:stretch; gap:10px; }
+    .answer-row input { flex:1; min-width:0; font-size:1.1rem; font-weight:650; }
+    .unit-chip {
+      display:flex; align-items:center; justify-content:center; min-width:70px; padding:0 13px;
+      background:#f0f3f8; border:1px solid var(--line); border-radius:13px;
+      color:#53627a; font-weight:700;
+    }
+    .actions { display:flex; gap:10px; margin-top:15px; flex-wrap:wrap; }
+    button {
+      border:0; border-radius:12px; min-height:48px; padding:11px 19px;
+      font-weight:750; cursor:pointer; transition:transform .12s, background .12s, opacity .12s;
+    }
+    button:not(:disabled):active { transform:translateY(1px); }
+    button:disabled { opacity:.48; cursor:not-allowed; }
+    .primary { background:var(--blue); color:white; box-shadow:0 7px 16px rgba(65,105,225,.2); }
+    .primary:hover:not(:disabled) { background:var(--blue-dark); }
+    .secondary { color:#34435e; background:#edf1f7; }
+    .secondary:hover:not(:disabled) { background:#e2e8f1; }
+    #status { min-height:24px; margin:12px 0 0; font-size:.87rem; color:var(--muted); }
+    #status.error { color:var(--red); }
+    #status.success { color:var(--green); }
+    .results { margin-top:20px; }
+    .results-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+    .results-head h2 { margin:0 0 4px; }
+    .result-message { margin:0; color:var(--muted); font-size:.9rem; }
+    .accuracy {
+      padding:8px 12px; border-radius:11px; color:#087a55; background:#e8f7f0;
+      font-size:.84rem; font-weight:800; white-space:nowrap;
+    }
+    .stats { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; margin-top:22px; }
+    .stat { min-width:0; padding:14px; background:#f7f9fc; border:1px solid #edf1f6; border-radius:14px; }
+    .stat span { display:block; color:var(--muted); font-size:.75rem; line-height:1.3; min-height:2em; }
+    .stat strong { display:block; margin-top:6px; font-size:clamp(1rem, 2.5vw, 1.35rem); letter-spacing:-.035em; overflow-wrap:anywhere; }
+    .chart-title { margin:25px 0 0; font-size:1rem; font-weight:800; }
+    .chart-legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:7px; color:var(--muted); font-size:.78rem; }
+    .legend-item { display:flex; align-items:center; gap:6px; }
+    .legend-line { width:18px; height:0; border-top:3px solid; }
+    .legend-line.dashed { border-top-style:dashed; }
+    #chart { width:100%; min-height:320px; margin-top:4px; }
+    .chart-note { color:var(--muted); font-size:.78rem; margin:0; }
+    .hidden { display:none !important; }
+    footer { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:19px 4px 0; color:var(--muted); font-size:.78rem; }
+    @media (max-width:760px) { .stats { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media (max-width:520px) {
+      .shell { width:min(100% - 22px, 940px); padding-top:22px; }
+      .topbar { margin-bottom:21px; }
+      .privacy { font-size:.72rem; }
+      .panel { border-radius:18px; padding:19px; }
+      .answer-row { flex-direction:column; }
+      .unit-chip { min-height:38px; justify-content:flex-start; }
+      .actions { flex-direction:column; }
+      .actions button { width:100%; }
+      .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      #chart { min-height:280px; }
+    }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">?</div>
+      <div class="eyebrow">Cik labi tu pārzini Latvijas statistiku?</div>
+    </div>
+    <div class="privacy">Anonīma spēle</div>
+  </div>
+
+  <header class="intro">
+    <p>Ievadi savu minējumu un salīdzini to ar citu dalībnieku atbildēm ↓</p>
+  </header>
+
+  <section class="panel" aria-labelledby="question-heading">
+    <div class="question-top">
+      <span id="category" class="category">Jautājums</span>
+      <span id="question-index" class="question-index"></span>
+    </div>
+    <h2 id="question-heading">Ielādē jautājumu…</h2>
+    <p id="description" class="description"></p>
+    <p id="source-line" class="source-line hidden"></p>
+
+    <div class="select-wrap">
+      <label class="field-label" for="question-select">Izvēlies jautājumu</label>
+      <select id="question-select" disabled><option value="">Ielādē…</option></select>
+    </div>
+
+    <label class="field-label" for="estimate">Tavs minējums</label>
+    <div class="answer-row">
+      <input id="estimate" type="number" inputmode="decimal" step="any" placeholder="Ievadi skaitli" disabled>
+      <div id="unit-chip" class="unit-chip hidden"></div>
+    </div>
+
+    <div class="actions">
+      <button id="submit-btn" class="primary" disabled>Iesniegt minējumu</button>
+      <button id="next-btn" class="secondary" disabled>Nākamais jautājums →</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="results" class="panel results hidden" aria-labelledby="results-heading">
+    <div class="results-head">
+      <div>
+        <h2 id="results-heading">Tavs rezultāts</h2>
+        <p id="result-message" class="result-message"></p>
+      </div>
+      <div id="accuracy-badge" class="accuracy"></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span>Pareizā atbilde</span><strong id="correct-value">—</strong></div>
+      <div class="stat"><span>Tava kļūda</span><strong id="error-value">—</strong></div>
+      <div class="stat"><span>Citu atbilžu mediāna</span><strong id="median-value">—</strong></div>
+      <div class="stat"><span>Citu atbilžu vidējā</span><strong id="mean-value">—</strong></div>
+      <div class="stat"><span>Citu atbilžu skaits</span><strong id="count-value">—</strong></div>
+    </div>
+
+    <div class="chart-title">Kā atbildēja pārējie?</div>
+    <div id="chart" aria-label="Spēlētāju minējumu histogramma"></div>
+    <p class="chart-note">Histogrammā redzamas citu dalībnieku atbildes. Vertikālās līnijas norāda tavu minējumu un pareizo atbildi.</p>
+  </section>
+
+  <footer>
+    <span>Minējumi tiek apkopoti anonīmi.</span>
+    <span>Atbildi godīgi — salīdzini savu intuīciju ar citiem.</span>
+  </footer>
+</main>
+
+<script>
+  // Ievieto sava Supabase projekta URL un publishable/anon key.
+  // Publishable key ir paredzēta publiskai lietošanai; drošību nodrošina RLS politikas.
+  const SUPABASE_URL = "https://nwdrfkjcpfzvrlheljcj.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_vK_sN8xVu7dfnWVFhm2cbw_jxZdubaK";
+
+  const { createClient } = supabase;
+  const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const el = (id) => document.getElementById(id);
+
+  let questions = [];
+  let currentQuestion = null;
+  let isSubmitting = false;
+  let existingAnswer = null;
+  let questionCheckToken = 0;
+
+  let sessionId = localStorage.getItem("estimation_game_session");
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    localStorage.setItem("estimation_game_session", sessionId);
+  }
+
+  function formatNumber(value, digits = 2) {
+    return new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits }).format(Number(value));
+  }
+
+  function setStatus(message, type = "") {
+    el("status").textContent = message;
+    el("status").className = type;
+  }
+
+  function showQuestion(question) {
+    currentQuestion = question;
+    el("category").textContent = question.category || "Jautājums";
+    el("question-heading").textContent = question.title || "Jautājums";
+    el("description").textContent = question.description || "";
+    el("question-index").textContent = `${questions.findIndex(q => q.id === question.id) + 1} / ${questions.length}`;
+
+    if (question.source_url) {
+      const link = document.createElement("a");
+      link.href = question.source_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Datu avots";
+      el("source-line").replaceChildren(link);
+      if (question.source_date) {
+        el("source-line").append(` · Dati: ${question.source_date}`);
+      }
+      el("source-line").classList.remove("hidden");
+    } else {
+      el("source-line").classList.add("hidden");
+      el("source-line").textContent = "";
+    }
+
+    el("unit-chip").textContent = question.unit || "Skaitlis";
+    el("unit-chip").classList.toggle("hidden", !question.unit);
+    el("estimate").value = "";
+    el("estimate").disabled = false;
+    el("submit-btn").disabled = false;
+    el("next-btn").disabled = questions.length < 2;
+    el("results").classList.add("hidden");
+    setStatus("");
+    if (window.Plotly) Plotly.purge("chart");
+
+    checkExistingAnswer(question);
+  }
+
+async function checkExistingAnswer(question) {
+    const token = ++questionCheckToken;
+
+    existingAnswer = null;
+
+    const estimateInput = document.getElementById("estimate");
+    const submitBtn = document.getElementById("submit-btn");
+
+    estimateInput.disabled = true;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Pārbauda...";
+
+    const { data, error } = await db
+        .from("answers")
+        .select("estimate")
+        .eq("question_id", question.id)
+        .eq("session_id", sessionId)
+        .maybeSingle();
+
+    // Novērš situāciju, kad lēnāks pieprasījums
+    // pārraksta jau izvēlēta cita jautājuma informāciju.
+    if (token !== questionCheckToken) return;
+
+    if (error) {
+        console.error("Neizdevās pārbaudīt atbildi:", error);
+        submitBtn.textContent = "Iesniegt minējumu";
+        estimateInput.disabled = false;
+        submitBtn.disabled = false;
+        return;
+    }
+
+    if (data) {
+        existingAnswer = Number(data.estimate);
+
+        estimateInput.value = existingAnswer;
+        estimateInput.disabled = true;
+
+        submitBtn.textContent = "Apskatīt rezultātu";
+    } else {
+        estimateInput.value = "";
+        estimateInput.disabled = false;
+
+        submitBtn.textContent = "Iesniegt minējumu";
+    }
+
+    submitBtn.disabled = false;
+}
+
+  async function loadQuestions() {
+    setStatus("Ielādē jautājumus…");
+    const { data, error } = await db
+      .from("questions")
+      .select("id, title, description, category, unit, source_url, source_date")
+      .eq("is_active", true)
+      .order("id");
+
+    if (error) throw error;
+    questions = data || [];
+
+    if (!questions.length) {
+      el("question-heading").textContent = "Pagaidām nav pievienots neviens jautājums.";
+      el("description").textContent = "Pievieno jautājumus Supabase tabulā questions.";
+      setStatus("");
+      return;
+    }
+
+    const select = el("question-select");
+    select.innerHTML = "";
+    questions.forEach((q) => {
+      const option = document.createElement("option");
+      option.value = q.id;
+      option.textContent = q.title;
+      select.appendChild(option);
+    });
+    select.disabled = false;
+    showQuestion(questions[0]);
+    setStatus("");
+  }
+
+  function medianOf(values) {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  async function submitAnswer() {
+
+    // Ja atbilde jau ir iesniegta, vienkārši parādām rezultātu.
+    if (existingAnswer !== null) {
+       await loadResults(existingAnswer);
+       return;
+    }
+
+    if (!currentQuestion || isSubmitting) return;
+
+    const raw = el("estimate").value.trim();
+    const estimate = Number(raw);
+    if (raw === "" || !Number.isFinite(estimate) || estimate < 0) {
+      setStatus("Ievadi derīgu, ne negatīvu skaitli.", "error");
+      return;
+    }
+
+    isSubmitting = true;
+    el("submit-btn").disabled = true;
+    setStatus("Saglabā atbildi…");
+
+    const { error: insertError } = await db.from("answers").insert({
+      question_id: currentQuestion.id,
+      session_id: sessionId,
+      estimate
+    });
+
+    if (insertError) {
+      if (insertError.code === "23505") {
+        setStatus("Uz šo jautājumu no šīs pārlūkprogrammas jau ir atbildēts.", "error");
+      } else {
+        setStatus("Neizdevās saglabāt atbildi: " + insertError.message, "error");
+      }
+      el("submit-btn").disabled = false;
+      isSubmitting = false;
+      return;
+    }
+
+    existingAnswer = estimate;
+    document.getElementById("estimate").disabled = true;
+    document.getElementById("submit-btn").textContent = "Apskatīt rezultātu";
+
+    await loadResults(estimate);
+    isSubmitting = false;
+    setStatus("Minējums saglabāts.", "success");
+  }
+
+  async function loadResults(userEstimate) {
+    const { data: correctValue, error: keyError } = await db.rpc("get_question_result", {
+      p_question_id: currentQuestion.id,
+      p_session_id: sessionId
+    });
+
+    if (keyError) {
+      setStatus("Atbilde saglabāta, bet neizdevās ielādēt pareizo atbildi. Pārbaudi SQL RPC funkciju.", "error");
+      return;
+    }
+
+    const { data: answers, error: answersError } = await db
+      .from("answers")
+      .select("estimate, session_id")
+      .eq("question_id", currentQuestion.id);
+
+    if (answersError) {
+      setStatus("Atbilde saglabāta, bet neizdevās ielādēt kopējo statistiku.", "error");
+      return;
+    }
+
+    // Izslēdzam paša minējumu, lai salīdzinājums būtu pret pārējiem dalībniekiem.
+    const others = (answers || [])
+      .filter(x => x.session_id !== sessionId)
+      .map(x => Number(x.estimate))
+      .filter(Number.isFinite);
+
+    const correct = Number(correctValue);
+    const median = medianOf(others);
+    const mean = others.length ? others.reduce((sum, n) => sum + n, 0) / others.length : null;
+    const absoluteError = Math.abs(userEstimate - correct);
+    const relativeError = correct === 0
+      ? (absoluteError === 0 ? 0 : null)
+      : absoluteError / Math.abs(correct) * 100;
+
+    // Procentile: cik procentiem pārējo dalībnieku minējums bija mazāk precīzs.
+    const betterThan = others.length
+      ? others.filter(value => Math.abs(value - correct) > absoluteError).length / others.length * 100
+      : null;
+
+    el("correct-value").textContent = formatNumber(correct);
+    el("error-value").textContent = relativeError === null ? "—" : `${formatNumber(relativeError)}%`;
+    el("median-value").textContent = median === null ? "—" : formatNumber(median);
+    el("mean-value").textContent = mean === null ? "—" : formatNumber(mean);
+    el("count-value").textContent = String(others.length);
+    el("result-message").textContent =
+      `Tavs minējums: ${formatNumber(userEstimate)}${currentQuestion.unit ? " " + currentQuestion.unit : ""}.`;
+
+    el("accuracy-badge").textContent = betterThan === null
+      ? "Vēl nav salīdzināmu atbilžu"
+      : `Precīzāks par ${Math.round(betterThan)}% dalībnieku`;
+
+    el("results").classList.remove("hidden");
+    el("estimate").disabled = true;
+    el("submit-btn").disabled = true;
+
+
+    const traces = others.length ? [{
+      x: others,
+      type: "histogram",
+      name: "Citu dalībnieku minējumi",
+      marker: { color: "#a9bced", line: { color: "#fff", width: 1 } },
+      opacity: 0.9,
+      hovertemplate: "Minējumu diapazons: %{x}<br>Dalībnieku skaits: %{y}<extra></extra>"
+    }] : [];
+
+    const shapes = [
+      {
+        type: "line", x0: userEstimate, x1: userEstimate, y0: 0, y1: 1,
+        yref: "paper", line: { color: "#4169e1", width: 3, dash: "dash" }
+      },
+      {
+        type: "line", x0: correct, x1: correct, y0: 0, y1: 1,
+        yref: "paper", line: { color: "#15966a", width: 3 }
+      }
+    ];
+
+    const annotations = [
+      { x: userEstimate, y: 1, yref: "paper", text: "Tavs minējums", showarrow: false, yshift: 12, font: { color: "#4169e1", size: 14 } },
+      { x: correct, y: 1, yref: "paper", text: "Pareizā atbilde", showarrow: false, yshift: 28, font: { color: "#15966a", size: 14 } }
+    ];
+
+    Plotly.newPlot("chart", traces, {
+      margin: { t: 55, r: 18, b: 58, l: 48 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: { family: "Inter, system-ui, sans-serif", color: "#718096", size: 11 },
+      xaxis: { title: currentQuestion.unit || "Minējums", zeroline: false, gridcolor: "#edf1f6" },
+      yaxis: { title: "Atbilžu skaits", rangemode: "tozero", gridcolor: "#edf1f6" },
+      shapes,
+      annotations,
+      showlegend: false,
+      bargap: 0.08
+    }, { responsive: true, displayModeBar: false });
+    el("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  el("question-select").addEventListener("change", (event) => {
+    const question = questions.find(q => String(q.id) === event.target.value);
+    if (question) showQuestion(question);
+  });
+
+  el("submit-btn").addEventListener("click", submitAnswer);
+  el("estimate").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !el("submit-btn").disabled) submitAnswer();
+  });
+
+  el("next-btn").addEventListener("click", () => {
+    if (!questions.length || !currentQuestion) return;
+    const currentIndex = questions.findIndex(q => q.id === currentQuestion.id);
+    const next = questions[(currentIndex + 1) % questions.length];
+    el("question-select").value = String(next.id);
+    showQuestion(next);
+  });
+
+  loadQuestions().catch(error => {
+    console.error(error);
+    setStatus("Neizdevās pieslēgties datubāzei. Pārbaudi Supabase URL, atslēgu un tabulas atļaujas.", "error");
+  });
+</script>
+</body>
+</html>
