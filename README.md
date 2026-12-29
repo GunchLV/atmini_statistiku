@@ -1,0 +1,1 @@
+Main page for crowd statistics survey where you try to guess statistic and then see your guess compared to others.<br>Frontend HTML, CSS, JAVA. Backend DB located in Supabase.<br><br>Built togeteher with ChatGPT
